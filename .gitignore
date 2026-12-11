@@ -57,3 +57,4 @@ android/MunderMobile/app/build/
 android/MunderMobile/shots/
 *.apk
 *.aab
+/.isymcp-duet
