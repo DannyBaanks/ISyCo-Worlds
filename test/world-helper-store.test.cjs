@@ -49,3 +49,12 @@ test('GUS persistence bounds event history and rejects invalid provider state', 
   assert.equal(readWorldHelperState(userData).seenEvents.length, 500);
   assert.throws(() => writeWorldHelperState(userData, { ...state, provider: 'made-up' }), /invalid World Helper state/);
 });
+
+test('setup dismissal persists without copying extra provider fields into userData', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'world-helper-dismissed-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const state = { ...readWorldHelperState(dir), setupDismissed: true, provider: 'openai', model: 'gpt-5-mini' };
+  writeWorldHelperState(dir, { ...state, apiKey: 'private-fixture' });
+  assert.deepEqual(readWorldHelperState(dir), state);
+  assert.doesNotMatch(fs.readFileSync(worldHelperStatePath(dir), 'utf8'), /apiKey|private-fixture/);
+});
