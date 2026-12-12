@@ -59,7 +59,12 @@ export function writeWorldHelperState(userDataPath: string, state: WorldHelperPe
   mkdirSync(userDataPath, { recursive: true });
   try {
     const bounded: WorldHelperPersistedState = {
-      ...state,
+      provider: state.provider,
+      model: state.model,
+      enabled: state.enabled,
+      onboardingComplete: state.onboardingComplete,
+      setupDismissed: state.setupDismissed,
+      errorCategory: state.errorCategory,
       transcript: state.transcript.slice(-80),
       notices: state.notices.slice(-80),
       seenEvents: state.seenEvents.slice(-500)
