@@ -59,6 +59,9 @@ export default defineConfig({
           // boot picks the office (index) or Munder Panel (--panel); see boot.ts.
           boot: resolve(__dirname, 'src/main/boot.ts'),
           index: resolve(__dirname, 'src/main/index.ts'),
+          // World Core is an independent Node/ELECTRON_RUN_AS_NODE entrypoint;
+          // unlike the visual host it has no BrowserWindow or renderer owner.
+          worldCoreDaemon: resolve(__dirname, 'src/main/worldCoreDaemonEntry.ts'),
           // Agent-facing `doc-text` CLI: same converter, same bundled libraries.
           // The app also runs it (--json) to parse documents outside main.
           docTextCli: resolve(__dirname, 'src/main/docTextCli.ts')

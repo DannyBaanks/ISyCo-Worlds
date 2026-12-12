@@ -305,7 +305,9 @@ function IsolatedWorldViewport({ profileId, suspended }: { profileId: 'monster-t
         <WorldRecoverySurface error={status.error ? {
           phase: status.error.phase, worldId: status.error.profileId, cause: new Error(status.error.cause.message),
           runtime: 'host', category: status.error.category === 'resource' ? 'resource' : 'renderer'
-        } : undefined} retryLabel={t('shell.worldRecovery.retry', { world: worldName })} onRetry={() => { void window.cth.restartWorldPresentation().then(acceptStatus); }} />
+        } : undefined} retryLabel={t('shell.worldRecovery.retry', { world: worldName })} onRetry={() => {
+          void window.cth.restartWorldPresentation(profileId).then((next) => { if (next) acceptStatus(next); });
+        }} />
       )}
       {status.phase !== 'READY' && status.phase !== 'RECOVERY' && (
         <div data-world-loading={status.phase} style={{ position: 'absolute', inset: 0, zIndex: 2, display: 'grid', placeItems: 'center', pointerEvents: 'none' }}>{t('shell.worldLoading', { world: worldName })}</div>

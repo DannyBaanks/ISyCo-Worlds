@@ -28,6 +28,16 @@ export interface ResolvedWorldProfile {
   capabilities: CapabilityDescriptor[];
 }
 
+/** Safe, renderer-visible capability snapshot. It contains ids and lifecycle
+ * state only; descriptors never carry provider credential values. */
+export interface WorldCapabilityPanelSnapshot {
+  profile: Pick<WorldProfileDescriptor, 'id' | 'labelKey' | 'presentationId'>;
+  capabilities: CapabilityDescriptor[];
+  resolvedCapabilityIds: string[];
+  activeCapabilityIds: string[];
+  runtimeActive: boolean;
+}
+
 export interface WorldProfileResolutionError extends Error {
   code: string;
   profileId: string;

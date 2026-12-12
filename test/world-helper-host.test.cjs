@@ -48,6 +48,28 @@ test('host configures, verifies, and exposes safe metadata but never secret byte
   assert.equal(host.getSnapshot().lifecycle, 'READY');
 });
 
+test('trusted one-time credential import reads back from the OS store without putting the key in GUS state', async () => {
+  const calls = [];
+  const state = { provider: 'openai', model: 'gpt-5-mini', enabled: false, onboardingComplete: true, transcript: [], notices: [], seenEvents: [] };
+  let key;
+  const host = new WorldHelperHost({
+    state, providers: { testConnection: async () => { calls.push('provider-call'); return { ok: true }; } },
+    secrets: {
+      set: async (_provider, value) => { key = value; calls.push('store'); return { ok: true }; },
+      has: async () => !!key, get: async () => { calls.push('readback'); return key; }, remove: async () => { key = undefined; }
+    },
+    context: async () => ({}), launch: async () => ({ ok: false }), persist: async () => { calls.push('persist'); }
+  });
+
+  const result = await host.importCredentialFromTrustedClient({ provider: 'openai', model: 'gpt-5-mini', apiKey: ' key-never-in-state ' });
+  assert.deepEqual(result, { ok: true });
+  assert.equal(state.enabled, true);
+  assert.equal(state.provider, 'openai');
+  assert.equal(JSON.stringify(state).includes('key-never-in-state'), false);
+  assert.deepEqual(calls, ['store', 'readback', 'persist']);
+  assert.equal(host.getSnapshot().lifecycle, 'READY');
+});
+
 test('provider failure degrades only the helper, and worker truth remains external', async () => {
   const { host } = setup({ providers: { testConnection: async () => ({ ok: false, category: 'offline' }), complete: async () => ({ ok: false, category: 'offline' }) } });
   const result = await host.configure({ provider: 'openai', model: 'gpt-5-mini', apiKey: 'secret' });

@@ -101,6 +101,19 @@ test('patch refuses an unknown card without rewriting the ledger', (t) => {
   assert.deepEqual(tasks(hive), [card('existing')]);
 });
 
+test('a leased HiveManager rejects initialization and mutations without writer ownership, while reads remain available', (t) => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'md-task-lease-'));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const denied = () => { throw new Error('writer lease not owned'); };
+  const hive = new HiveManager(() => home, undefined, denied);
+
+  assert.throws(() => hive.ensureHive(), /writer lease not owned/);
+  assert.equal(fs.existsSync(path.join(home, 'hive')), false, 'must fail before creating the Hive root');
+  assert.deepEqual(hive.tasks(), { tasks: [] }, 'read-only access is still permitted');
+  assert.throws(() => hive.writeTasks([card('blocked')]), /writer lease not owned/);
+  assert.equal(fs.existsSync(path.join(home, 'hive')), false, 'mutation must fail before filesystem writes');
+});
+
 test('renderer task actions never send a whole stale ledger back to main', () => {
   const root = path.resolve(__dirname, '..');
   const preload = fs.readFileSync(path.join(root, 'src/preload/index.ts'), 'utf8');

@@ -95,6 +95,7 @@ export function App() {
   const [globalView, setGlobalView] = useState<GlobalView>('office');
   const [worldProfileStatus, setWorldProfileStatus] = useState<Awaited<ReturnType<typeof window.cth.getWorldProfileStatus>> | null>(null);
   const [worldProfileStatusReady, setWorldProfileStatusReady] = useState(false);
+  const [worldPresentationAdapters, setWorldPresentationAdapters] = useState<Awaited<ReturnType<typeof window.cth.getActiveWorldPresentationAdapters>>>(null);
   const [worldHelperSnapshot, setWorldHelperSnapshot] = useState<WorldHelperSafeSnapshot | null>(null);
   const worldHelperOverlayAutoShown = useRef(false);
   // Route hydration is deliberately one-shot. `config` arrives asynchronously;
@@ -107,6 +108,13 @@ export function App() {
   // Each world owns its chrome: Munder Difflin reads as the paper office, Monster Trainer as a trainer's field device.
   const worldSkin = worldProfileStatus?.activeProfileId === 'monster-trainer' ? 'monster-trainer' : 'office';
   const activeWorldProfileId = worldProfileStatus?.activeProfileId === 'monster-trainer' ? 'monster-trainer' : 'office';
+  useEffect(() => {
+    let live = true;
+    void window.cth.getActiveWorldPresentationAdapters().then((adapters) => {
+      if (live) setWorldPresentationAdapters(adapters);
+    }).catch(() => { if (live) setWorldPresentationAdapters(null); });
+    return () => { live = false; };
+  }, [worldProfileStatus?.activeProfileId]);
   const worldPresentationSuspended = shouldSuspendWorldPresentation({
     globalView,
     settingsMenuOpen,
@@ -378,7 +386,7 @@ export function App() {
   const officeWorldConfig: HarnessConfig = { ...config, worldsEnabled: false };
 
   return (
-    <div className="cth-app-shell worlds-shell" data-world-skin={worldSkin} style={{
+    <div className="cth-app-shell worlds-shell" data-world-skin={worldSkin} data-world-cursor={worldPresentationAdapters?.cursorPackId} data-world-presentation={worldPresentationAdapters?.presentationId} style={{
       display: 'flex', flexDirection: 'column',
       width: '100vw', height: '100vh',
       overflow: 'hidden'

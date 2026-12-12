@@ -55,8 +55,8 @@ export interface RealtimeMichaelState {
   outputDeviceId: string | null;
 }
 
-/** Voices for gpt-realtime-2 (board: Cedar / Marin). god finalizes in rt-6. */
-const REALTIME_VOICE = 'cedar';
+/** Voice ids accepted by the supported Realtime model; profile adapter chooses one. */
+type RealtimeVoiceId = 'cedar' | 'marin';
 
 /** Warm openers Michael leads with the moment a voice session connects, so he
  *  greets the user instead of sitting in silence waiting for them to speak. One
@@ -303,6 +303,8 @@ export async function connect(): Promise<void> {
   connecting = true;
   setState({ status: 'connecting', error: null });
   try {
+    const presentation = await window.cth.getActiveWorldPresentationAdapters();
+    const realtimeVoice: RealtimeVoiceId = presentation?.realtimeVoice === 'marin' ? 'marin' : 'cedar';
     const mint = await window.cth.realtimeMintToken();
     if (!mint.ok) {
       setState({ status: 'off', error: mint.error });
@@ -358,7 +360,7 @@ export async function connect(): Promise<void> {
       model: mint.sessionConfig.model,
       config: {
         outputModalities: ['audio'],
-        voice: REALTIME_VOICE,
+        voice: realtimeVoice,
         audio: {
           input: {
             // Natural turn boundaries + automatic barge-in (truncate on interrupt).
@@ -369,7 +371,7 @@ export async function connect(): Promise<void> {
               interruptResponse: true
             }
           },
-          output: { voice: REALTIME_VOICE }
+          output: { voice: realtimeVoice }
         }
       }
     });

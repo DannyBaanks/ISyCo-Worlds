@@ -4,6 +4,9 @@ import type { WorldId } from '../shared/worlds';
 import type { WorldCompositionV1 } from '../shared/worldComposition';
 import type { VisualIdentityProfileV1 } from '../shared/worldProfiles';
 import type { WorldProfileLifecycleError, WorldProfileRuntimeStatus } from '../main/worldProfileLifecycle';
+import type { WorldProfileCapabilitySettingsV1, WorldCapabilityUpdateResult } from '../main/worldProfileSettings';
+import type { WorldCapabilityPanelSnapshot } from '../shared/worldCapabilities';
+import type { ResolvedWorldPresentationAdapters } from '../main/worldCapabilityAdapters';
 import type { WorldPresentationComposition, WorldPresentationIntentMessage, WorldPresentationIntent, WorldPresentationProjection, WorldPresentationStatus } from '../shared/worldPresentationProtocol';
 import type { WorldHelperProviderMetadata, WorldHelperProviderId, WorldHelperSafeSnapshot } from '../shared/worldHelper';
 import type { HireManifest } from '../shared/hire';
@@ -694,6 +697,17 @@ const api = {
   confirmWorldProfileActivation: (profileId: WorldId): Promise<
     { ok: true; activeProfileId: string } | { ok: false; error: WorldProfileLifecycleError }
   > => ipcRenderer.invoke('world-profile:confirmActivation', profileId),
+  /** Profile-scoped capability preferences; filesystem paths never cross IPC. */
+  getWorldCapabilitySettings: (profileId: WorldId): Promise<
+    { ok: true; settings: WorldProfileCapabilitySettingsV1 } | { ok: false; error: string }
+  > => ipcRenderer.invoke('world-capabilities:getSettings', profileId),
+  getWorldCapabilityPanelData: (profileId: WorldId): Promise<
+    { ok: true; snapshot: WorldCapabilityPanelSnapshot } | { ok: false; error: string }
+  > => ipcRenderer.invoke('world-capabilities:getPanelData', profileId),
+  getActiveWorldPresentationAdapters: (): Promise<ResolvedWorldPresentationAdapters | null> =>
+    ipcRenderer.invoke('world-capabilities:getActivePresentationAdapters'),
+  setWorldCapabilityEnabled: (profileId: WorldId, capabilityId: string, enabled: boolean): Promise<WorldCapabilityUpdateResult | { ok: false; error: string }> =>
+    ipcRenderer.invoke('world-capabilities:setEnabled', profileId, capabilityId, enabled),
 
   /** Read the user-authored visual override for the selected world's scenario. */
   getWorldComposition: (profileId: WorldId, scenarioId: string): Promise<
@@ -709,7 +723,7 @@ const api = {
     ipcRenderer.invoke('world-presentation:start', profileId, projection, composition),
   updateWorldPresentation: (projection: WorldPresentationProjection): Promise<boolean> =>
     ipcRenderer.invoke('world-presentation:updateProjection', projection),
-  restartWorldPresentation: (): Promise<WorldPresentationStatus> => ipcRenderer.invoke('world-presentation:restart'),
+  restartWorldPresentation: (profileId: WorldId): Promise<WorldPresentationStatus | null> => ipcRenderer.invoke('world-presentation:restart', profileId),
   respondWorldCompositionSave: (profileId: WorldId, generation: number, requestId: string, accepted: boolean, layout?: WorldCompositionV1): Promise<boolean> =>
     ipcRenderer.invoke('world-presentation:compositionSaveResult', profileId, generation, requestId, accepted, layout),
   disposeWorldPresentation: (): Promise<void> => ipcRenderer.invoke('world-presentation:dispose'),

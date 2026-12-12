@@ -56,6 +56,8 @@ export interface RealtimeSpawnSpec {
  *  logic here is unit-testable and index.ts stays a thin adapter. */
 export interface RealtimeActionDeps {
   hiveEnabled(): boolean;
+  /** Profile-owned realtime action adapter; omitted by older standalone tests/callers. */
+  actionsEnabled?(): boolean;
   hiveSend(partial: Partial<HiveMessage>, from: string): HiveMessage;
   hiveTasks(): unknown;
   hiveAddTask(task: HiveTask): boolean;
@@ -783,6 +785,9 @@ function proposeDestructive(deps: RealtimeActionDeps, verb: string, a: Record<st
  *  stage a pending and ask for verbal confirm. */
 function runAction(deps: RealtimeActionDeps, verb: string, a: Record<string, unknown>): ActionResult {
   if (!deps.hiveEnabled()) return { ok: false, spoken: 'The hive is not configured, so I can\'t take that action.' };
+  if (deps.actionsEnabled && !deps.actionsEnabled()) {
+    return { ok: false, spoken: 'Voice actions are not enabled for the active world profile.' };
+  }
   const spec = VERBS[verb];
   if (!spec) return { ok: false, spoken: `I don't have an action called "${verb}".` };
   // Any new proposal supersedes a stale pending.
@@ -855,6 +860,10 @@ export function registerRealtimeActionIpc(deps: RealtimeActionDeps): void {
   });
 
   ipcMain.handle('realtime:action:confirm', async (_evt, payload: unknown) => {
+    if (deps.actionsEnabled && !deps.actionsEnabled()) {
+      pending = null;
+      return { ok: false, spoken: 'Voice actions are not enabled for the active world profile.' } satisfies ActionResult;
+    }
     const p = (payload ?? {}) as Record<string, unknown>;
     const cur = pendingFresh();
     if (!cur) return { ok: false, spoken: 'There\'s nothing waiting to confirm.' } satisfies ActionResult;

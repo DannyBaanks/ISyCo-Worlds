@@ -194,6 +194,42 @@ export class WorldHelperHost {
     return { ok: true };
   }
 
+  /** Import a credential from a trusted local main-process migration channel.
+   *  This deliberately skips provider traffic: it stores, reads back, then
+   *  commits the existing provider/model preference without serializing the key. */
+  async importCredentialFromTrustedClient(input: { provider: unknown; model: unknown; apiKey: unknown }): Promise<WorldHelperHostResult> {
+    const metadata = worldHelperProvider(input.provider);
+    if (!metadata || typeof input.model !== 'string' || !metadata.models.some((model) => model.id === input.model)
+      || typeof input.apiKey !== 'string' || !input.apiKey.trim()) {
+      return { ok: false, category: 'invalid-config' };
+    }
+    const key = input.apiKey.trim();
+    this.lifecycle = 'STARTING';
+    try {
+      const stored = await this.deps.secrets.set(metadata.id, key);
+      if (!stored.ok || await this.deps.secrets.get(metadata.id) !== key) {
+        this.lifecycle = 'ERROR';
+        this.deps.state.errorCategory = 'invalid-config';
+        await this.save();
+        return { ok: false, category: 'invalid-config' };
+      }
+    } catch {
+      this.lifecycle = 'ERROR';
+      this.deps.state.errorCategory = 'invalid-config';
+      await this.save();
+      return { ok: false, category: 'invalid-config' };
+    }
+    this.deps.state.provider = metadata.id;
+    this.deps.state.model = input.model;
+    this.deps.state.enabled = true;
+    this.deps.state.onboardingComplete = true;
+    this.deps.state.setupDismissed = false;
+    delete this.deps.state.errorCategory;
+    this.lifecycle = 'READY';
+    await this.save();
+    return { ok: true };
+  }
+
   async changeProvider(input: { provider: unknown; model: unknown; apiKey?: unknown }): Promise<WorldHelperHostResult> {
     return this.configure(input);
   }

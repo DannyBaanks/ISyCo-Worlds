@@ -105,7 +105,12 @@ import { migrateLegacyMunderState, migrateLegacyOfficeStateForProfile, resolveWo
 import type { WorldId } from '../shared/worlds';
 import { isWorldId } from '../shared/worlds';
 import { WORLD_CAPABILITIES, WORLD_PROFILES, resolveWorldProfile } from './worldCapabilityRegistry';
+import { profileMcpDefaults, resolveWorldCapabilityAdapters, resolveWorkerWorldConfiguration, resolveWorldPresentationAdapters } from './worldCapabilityAdapters';
+import { WorldProfileSettingsStore } from './worldProfileSettings';
+import { MCP_CATALOG } from '../shared/mcpCatalog';
+import type { ResolvedWorldProfile } from '../shared/worldCapabilities';
 import { WorldProfileLifecycle, type WorldProfileRuntimeStatus } from './worldProfileLifecycle';
+import { WorldProfileWriterLease } from './worldProfileWriterLease';
 import { WorldPresentationSupervisor } from './worldPresentationSupervisor';
 import type { WorldPresentationComposition, WorldPresentationIntentMessage, WorldPresentationProjection, WorldPresentationStatus } from '../shared/worldPresentationProtocol';
 import { WorldHelperHost } from './worldHelperHost';
@@ -283,16 +288,49 @@ const ptyToAgent = new Map<string, string>();
  *  no user click. Cleared the moment it's consumed, so it can never loop installs. */
 const pendingInstallRelaunch = new Map<string, { opts: AgentSpawnOptions; owner: Electron.WebContents | null; bin: string; rung: string }>();
 let activeWorldProfileId: WorldId | null = 'office';
+let activeWorldCapabilityProfile: ResolvedWorldProfile | null = null;
 let worldProfileLifecycle: WorldProfileLifecycle | null = null;
 let worldPresentationSupervisor: WorldPresentationSupervisor | null = null;
 let worldPresentationOwner: BrowserWindow | null = null;
 let worldHelperOverlayView: WebContentsView | null = null;
 let initialProfileRuntimeReady = false;
+let activeProfileWriterLease: WorldProfileWriterLease | null = null;
 function activeProfileHome(): string | null {
   const workspaceRoot = readConfig().harnessHome;
   if (!workspaceRoot || !activeWorldProfileId) return null;
   try { return resolveWorldRuntimeRoots(workspaceRoot, activeWorldProfileId).profileRoot; }
   catch { return null; }
+}
+function worldProfileSettingsStore(): WorldProfileSettingsStore {
+  const workspaceRoot = readConfig().harnessHome;
+  if (!workspaceRoot) throw new Error('Workspace is not configured');
+  return new WorldProfileSettingsStore({
+    rootForProfile: (profileId) => resolveWorldRuntimeRoots(workspaceRoot, profileId).profileRoot,
+    profiles: WORLD_PROFILES,
+    capabilities: WORLD_CAPABILITIES,
+    resolve: resolveWorldProfile
+  });
+}
+function readWorldCapabilitySettings(profileId: string) {
+  try { return worldProfileSettingsStore().read(profileId).overrides; }
+  catch { return { enabled: [], disabled: [] }; }
+}
+function acquireActiveProfileWriterLease(): void {
+  const profileRoot = activeProfileHome();
+  if (!profileRoot) return;
+  if (activeProfileWriterLease) {
+    if (activeProfileWriterLease.profileRoot !== WorldProfileWriterLease.canonicalProfileRoot(profileRoot)) {
+      throw new Error('An existing profile writer lease must be released before rebinding Hive');
+    }
+    activeProfileWriterLease.assertOwned();
+    return;
+  }
+  activeProfileWriterLease = WorldProfileWriterLease.acquire(profileRoot);
+}
+function releaseActiveProfileWriterLease(): void {
+  if (!activeProfileWriterLease) return;
+  activeProfileWriterLease.release();
+  activeProfileWriterLease = null;
 }
 const hive = new HiveManager(
   activeProfileHome,
@@ -300,6 +338,14 @@ const hive = new HiveManager(
     const wc = liveWebContents();
     if (!wc) return false;
     try { wc.send(channel, payload); return true; } catch { return false; }
+  },
+  () => {
+    const profileRoot = activeProfileHome();
+    if (!profileRoot) return;
+    if (!activeProfileWriterLease || activeProfileWriterLease.profileRoot !== WorldProfileWriterLease.canonicalProfileRoot(profileRoot)) {
+      throw new Error('Hive profile writer lease is not held by this Electron runtime');
+    }
+    activeProfileWriterLease.assertOwned();
   }
 );
 
@@ -3301,9 +3347,10 @@ async function spawnAgentCore(opts: AgentSpawnOptions, owner: Electron.WebConten
           kgCliPath: knowledge.env().KG_CLI,
           docTextCliPath: existsSync(docTextCliPath()) ? docTextCliPath() : undefined,
           theme: readConfig().terminalTheme ?? 'light',
-          // W3 — default-MCP consent state + the bundled skills source dir.
-          mcpDefaults: readConfig().mcpDefaults,
-          skillsDir: skillsResourceDir(),
+          // M2 — app-managed MCPs and bundled skills are projected from the
+          // active, restart-bound profile snapshot. Global consent remains the
+          // source of truth; profile overrides only narrow the per-session set.
+          ...resolveWorkerWorldConfiguration(activeWorldCapabilityProfile, readConfig().mcpDefaults, MCP_CATALOG, skillsResourceDir()),
           // The shared palace is mutated by the agent's own `mempalace` calls, so
           // the OS sandbox must let it through (empty when memory is off).
           extraWritableDirs: [memory.env().MEMPALACE_PALACE_PATH].filter((p): p is string => !!p)
@@ -3881,6 +3928,49 @@ ipcMain.handle('world-profile:confirmActivation', (_evt, profileId: unknown) => 
   }
   return activateWorldProfile(profileId, true);
 });
+ipcMain.handle('world-capabilities:getSettings', (_evt, profileId: unknown) => {
+  if (typeof profileId !== 'string' || !isWorldId(profileId) || !WORLD_PROFILES.some((profile) => profile.id === profileId)) {
+    return { ok: false, error: 'unknown-profile' } as const;
+  }
+  try { return { ok: true, settings: worldProfileSettingsStore().read(profileId) } as const; }
+  catch { return { ok: false, error: 'workspace-not-configured' } as const; }
+});
+ipcMain.handle('world-capabilities:getPanelData', (_evt, profileId: unknown) => {
+  if (typeof profileId !== 'string' || !isWorldId(profileId) || !WORLD_PROFILES.some((profile) => profile.id === profileId)) {
+    return { ok: false, error: 'unknown-profile' } as const;
+  }
+  try {
+    const resolved = worldProfileSettingsStore().resolve(profileId);
+    const active = activeWorldCapabilityProfile?.profile.id === profileId
+      ? activeWorldCapabilityProfile.capabilities.map(({ id }) => id)
+      : [];
+    return {
+      ok: true,
+      snapshot: {
+        profile: { id: resolved.profile.id, labelKey: resolved.profile.labelKey, presentationId: resolved.profile.presentationId },
+        capabilities: WORLD_CAPABILITIES.filter((capability) => capability.shared || capability.profiles.includes(profileId)),
+        resolvedCapabilityIds: resolved.capabilities.map(({ id }) => id),
+        activeCapabilityIds: active,
+        runtimeActive: activeWorldCapabilityProfile?.profile.id === profileId
+      }
+    } as const;
+  } catch {
+    return { ok: false, error: 'workspace-not-configured' } as const;
+  }
+});
+ipcMain.handle('world-capabilities:getActivePresentationAdapters', () =>
+  resolveWorldPresentationAdapters(activeWorldCapabilityProfile)
+);
+ipcMain.handle('world-capabilities:setEnabled', (_evt, profileId: unknown, capabilityId: unknown, enabled: unknown) => {
+  if (typeof profileId !== 'string' || !isWorldId(profileId) || !WORLD_PROFILES.some((profile) => profile.id === profileId)) {
+    return { ok: false, error: 'unknown-profile' } as const;
+  }
+  if (typeof capabilityId !== 'string' || typeof enabled !== 'boolean') {
+    return { ok: false, error: 'invalid-request' } as const;
+  }
+  try { return worldProfileSettingsStore().setEnabled(profileId, capabilityId, enabled); }
+  catch { return { ok: false, error: 'workspace-not-configured' } as const; }
+});
 
 // User-authored visual layout belongs to the parent app renderer and never to
 // the isolated presentation child. Keep its storage location fixed under
@@ -3911,8 +4001,9 @@ ipcMain.handle('world-presentation:updateProjection', (event, projection: unknow
   if (!worldPresentationOwner || worldPresentationOwner.isDestroyed() || event.sender !== worldPresentationOwner.webContents || !worldPresentationSupervisor || !projection || typeof projection !== 'object') return false;
   return worldPresentationSupervisor.updateProjection(projection as WorldPresentationProjection);
 });
-ipcMain.handle('world-presentation:restart', (event) => {
-  if (!worldPresentationOwner || worldPresentationOwner.isDestroyed() || event.sender !== worldPresentationOwner.webContents || !worldPresentationSupervisor) return null;
+ipcMain.handle('world-presentation:restart', (event, profileId: unknown) => {
+  if (!worldPresentationOwner || worldPresentationOwner.isDestroyed() || event.sender !== worldPresentationOwner.webContents
+    || !worldPresentationSupervisor || profileId !== activeWorldProfileId) return null;
   return worldPresentationSupervisor.restartVisual();
 });
 ipcMain.handle('world-presentation:compositionSaveResult', (event, profileId: unknown, generation: unknown, requestId: unknown, accepted: unknown, layout: unknown) => {
@@ -4045,6 +4136,15 @@ ipcMain.handle('config:changeHome', async (_evt, payload: unknown) => {
   try { stopWebhookServer(); } catch (e) { console.error('[changeHome] webhook.stop:', e); }
   try { memory.stop(); } catch (e) { console.error('[changeHome] memory.stop:', e); }
   try { reflector.stop(); } catch (e) { console.error('[changeHome] reflector.stop:', e); }
+  try { hive.stopAllProxyBridges(); } catch (e) { console.error('[changeHome] stopAllProxyBridges:', e); }
+  try { ptyManager.killAll(); } catch (e) { console.error('[changeHome] killAll:', e); }
+  // Release before copying .munder so a dead owner's lease file is not copied
+  // into the destination profile. A failed copy re-acquires the original lease
+  // through bootstrapHiveServices below.
+  try { releaseActiveProfileWriterLease(); } catch (e) {
+    console.error('[changeHome] writer lease release failed:', e);
+    return { ok: false, error: `Could not release profile writer lease: ${e instanceof Error ? e.message : String(e)}` };
+  }
 
   if (mode === 'move' && oldHome) {
     try {
@@ -4075,7 +4175,6 @@ ipcMain.handle('config:changeHome', async (_evt, payload: unknown) => {
   // (Identical recovery path to resetAll — relaunch is the clean re-bind.)
   allowQuit = true;
   writeConfig({ harnessHome: newHome });
-  try { ptyManager.killAll(); } catch (e) { console.error('[changeHome] killAll:', e); }
   app.relaunch();
   app.exit(0);
   return { ok: true as const }; // unreachable (process exits) — typed for the renderer
@@ -4627,6 +4726,7 @@ function teardownAndQuit(): void {
   try { persist.close(); } catch (e) { console.error('[quit] persist.close:', e); }
   try { hive.stopAllProxyBridges(); } catch (e) { console.error('[quit] stopAllProxyBridges:', e); }
   try { ptyManager.killAll(); } catch (e) { console.error('[quit] killAll:', e); }
+  try { releaseActiveProfileWriterLease(); } catch (e) { console.error('[quit] writer lease release:', e); }
   app.quit();
 }
 ipcMain.handle('app:confirmClose', () => {
@@ -4695,6 +4795,7 @@ ipcMain.handle('app:resetAll', () => {
   try { persist.close(); } catch (e) { console.error('[reset] persist.close:', e); }
   try { ptyManager.killAll(); } catch (e) { console.error('[reset] killAll:', e); }
   try { hive.removeExposedCodexData(); } catch (e) { console.error('[reset] removeExposedCodexData:', e); }
+  try { releaseActiveProfileWriterLease(); } catch (e) { console.error('[reset] writer lease release:', e); }
   // Erase the hive (Michael's + every agent's memory, inboxes, tasks, board,
   // git history) and the semantic-memory palace. Only these harness-created
   // subdirs are removed — never the user's whole harnessHome folder.
@@ -5316,6 +5417,7 @@ const completionWatcher = initCompletionWatcher({
 
 registerRealtimeActionIpc({
   hiveEnabled: () => hive.enabled(),
+  actionsEnabled: () => resolveWorldCapabilityAdapters(activeWorldCapabilityProfile).enabledActions,
   hiveSend: (partial, from) => hive.send(partial, from),
   hiveTasks: () => hive.tasks(),
   hiveAddTask: (task) => hive.addTask(task as HiveTask),
@@ -5916,6 +6018,7 @@ ipcMain.handle('workers:stop', (_evt, workerId: string): { ok: boolean; error?: 
 async function bootstrapHiveServices(): Promise<void> {
   const config = readConfig();
   if (!hive.enabled()) return;
+  acquireActiveProfileWriterLease();
   const workspaceRoot = config.harnessHome;
   if (workspaceRoot) {
     // Keep app-owned runtime state out of project/harness git status without
@@ -6000,7 +6103,7 @@ function createWorldProfileLifecycle(initialProfileId: WorldId | null): WorldPro
   return new WorldProfileLifecycle({
     initialProfileId,
     resolve: async (profileId) => {
-      const resolved = resolveWorldProfile(profileId, WORLD_PROFILES, WORLD_CAPABILITIES);
+      const resolved = resolveWorldProfile(profileId, WORLD_PROFILES, WORLD_CAPABILITIES, readWorldCapabilitySettings(profileId));
       return { id: resolved.profile.id, capabilities: [...resolved.capabilities] };
     },
     prepare: async (profile) => {
@@ -6011,7 +6114,13 @@ function createWorldProfileLifecycle(initialProfileId: WorldId | null): WorldPro
       mkdirSync(roots.profileRoot, { recursive: true });
       // Legacy Munder state belongs to Office only. Keep the preflight before
       // stopping the current profile, and never move or remove the source.
-      if (profile.id === 'office') await migrateLegacyOfficeStateForProfile(workspaceRoot, profile.id);
+      if (profile.id === 'office') {
+        const activeRoot = activeProfileWriterLease?.profileRoot;
+        const alreadyOwned = activeRoot === WorldProfileWriterLease.canonicalProfileRoot(roots.profileRoot);
+        const preflightLease = alreadyOwned ? null : WorldProfileWriterLease.acquire(roots.profileRoot);
+        try { await migrateLegacyOfficeStateForProfile(workspaceRoot, profile.id); }
+        finally { preflightLease?.release(); }
+      }
     },
     stop: async () => {
       clearMissionTimers();
@@ -6046,8 +6155,16 @@ function createWorldProfileLifecycle(initialProfileId: WorldId | null): WorldPro
       worktreePaths.clear();
       worktreeOrigins.clear();
       liveWorkers.clear();
+      // All app-owned Hive writers and the router are stopped before ownership
+      // is made available to a separately launched World Core process.
+      releaseActiveProfileWriterLease();
     },
-    bind: (profileId) => { activeWorldProfileId = profileId && isWorldId(profileId) ? profileId : null; },
+    bind: (profileId) => {
+      activeWorldProfileId = profileId && isWorldId(profileId) ? profileId : null;
+      activeWorldCapabilityProfile = activeWorldProfileId
+        ? resolveWorldProfile(activeWorldProfileId, WORLD_PROFILES, WORLD_CAPABILITIES, readWorldCapabilitySettings(activeWorldProfileId))
+        : null;
+    },
     start: async () => {
       await bootstrapHiveServices();
       const config = readConfig();
@@ -6310,12 +6427,20 @@ app.whenReady().then(async () => {
   // GUI. A failed bootstrap leaves the profile stopped and is queryable over IPC.
   const preferredProfile = readConfig().preferredWorldProfile ?? 'monster-trainer';
   activeWorldProfileId = preferredProfile;
+  activeWorldCapabilityProfile = null;
   try {
     await bootstrapHiveServices();
     initialProfileRuntimeReady = true;
   } catch (error) {
     initialProfileRuntimeReady = false;
+    try { hive.stopRouter(); } catch { /* best-effort startup rollback */ }
+    try { hive.stopAllProxyBridges(); } catch { /* best-effort startup rollback */ }
+    try { ptyManager.killAll(); } catch { /* best-effort startup rollback */ }
+    try { releaseActiveProfileWriterLease(); } catch (releaseError) { console.error('[world-profile] failed to release startup lease:', releaseError); }
     console.error('[world-profile] startup blocked until profile data can be recovered:', error);
+  }
+  if (initialProfileRuntimeReady) {
+    activeWorldCapabilityProfile = resolveWorldProfile(preferredProfile, WORLD_PROFILES, WORLD_CAPABILITIES, readWorldCapabilitySettings(preferredProfile));
   }
   worldProfileLifecycle = createWorldProfileLifecycle(initialProfileRuntimeReady ? preferredProfile : null);
   // Survive sleep/lock. macOS freezes libuv timers during true system sleep, so a
