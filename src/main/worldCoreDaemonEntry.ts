@@ -183,8 +183,10 @@ async function main(): Promise<void> {
   const shutdown = (signal: string) => {
     if (closing) return;
     process.stderr.write(`World Core stopping (${signal})\n`);
-    closing = daemon.close().finally(() => {
+    closing = daemon.close().finally(async () => {
       clearInterval(pollHive);
+      // Drain launches, stop PTYs and archive workers while this profile is still ours.
+      await workerSupervisor.close();
       hive.stopRouter();
       try {
         const current = JSON.parse(readFileSync(runtimePath, 'utf8')) as { pid?: number };
@@ -192,8 +194,14 @@ async function main(): Promise<void> {
       } catch { /* stale/missing runtime record */ }
       profileWriterLease?.release();
     });
-    void closing.then(() => { process.exitCode = 0; });
+    void closing.catch(() => { process.exitCode = 1; }).finally(() => {
+      if (process.connected) process.disconnect();
+    });
   };
+  // Only a parent with an inherited IPC channel can request a graceful stop.
+  if (process.send) process.on('message', (message: unknown) => {
+    if (message === 'world-core:shutdown') shutdown('IPC');
+  });
   process.once('SIGINT', () => shutdown('SIGINT'));
   process.once('SIGTERM', () => shutdown('SIGTERM'));
   process.once('uncaughtException', (error) => {

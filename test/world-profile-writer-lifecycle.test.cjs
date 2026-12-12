@@ -26,5 +26,7 @@ test('daemon takes the same profile lease before Hive initialization and release
   const daemon = read('src/main/worldCoreDaemonEntry.ts');
   assert.ok(daemon.indexOf('WorldProfileWriterLease.acquire(profileRoot)') < daemon.indexOf('new HiveManager'));
   assert.ok(daemon.indexOf('profileWriterLease?.assertOwned()') < daemon.indexOf('hive.ensureHive()'));
-  assert.match(daemon, /daemon\.close\(\)\.finally\([\s\S]*?profileWriterLease\?\.release\(\)/);
+  const shutdown = daemon.slice(daemon.indexOf('const shutdown ='), daemon.indexOf("process.once('SIGINT'"));
+  assert.match(shutdown, /daemon\.close\(\)\.finally\([\s\S]*?await workerSupervisor\.close\(\)[\s\S]*?hive\.stopRouter\(\)[\s\S]*?profileWriterLease\?\.release\(\)/,
+    'finish pending launches and archive workers before stopping Hive and releasing ownership');
 });

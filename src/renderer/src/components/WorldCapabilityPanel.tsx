@@ -84,8 +84,12 @@ export function WorldCapabilityPanel() {
     setError(null);
     try {
       const status = await window.cth.restartWorldPresentation(requestedProfile);
-      if (!status) setError('presentation-restart-rejected');
-      else if (status.profileId === requestedProfile) setPresentationPhase(status.phase);
+      if (!status || status.profileId !== requestedProfile) {
+        setError('presentation-restart-rejected');
+        setPresentationPhase('RECOVERY');
+      } else {
+        setPresentationPhase(status.phase);
+      }
     } catch {
       setError('presentation-restart-failed');
       setPresentationPhase('RECOVERY');

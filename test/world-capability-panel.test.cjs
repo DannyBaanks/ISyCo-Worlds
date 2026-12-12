@@ -79,6 +79,8 @@ test('active profile can restart only its isolated visual package from the capab
   assert.match(panel, /settings\.worldCapabilities\.presentationPackage/);
   assert.match(panel, /const requestedProfile = snapshot\.profile\.id/);
   assert.match(panel, /restartWorldPresentation\(requestedProfile\)/);
+  assert.match(panel, /if \(!status \|\| status\.profileId !== requestedProfile\) \{[^}]*setPresentationPhase\('RECOVERY'\)/,
+    'a rejected restart must leave the busy state so the user can retry');
   assert.match(panel, /disabled=\{!snapshot\.runtimeActive/);
   assert.match(preload, /restartWorldPresentation: \(profileId: WorldId\)/);
   const restartHandler = main.slice(main.indexOf("ipcMain.handle('world-presentation:restart'"), main.indexOf("ipcMain.handle('world-presentation:compositionSaveResult'"));

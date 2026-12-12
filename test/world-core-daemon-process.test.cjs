@@ -11,7 +11,13 @@ const { WorldProfileWriterLease } = loadTs('src/main/worldProfileWriterLease.ts'
 
 const entry = path.resolve(__dirname, '../out/main/worldCoreDaemon.js');
 
-test('built World Core daemon serves authenticated state and shuts down outside Electron', { timeout: 20000 }, async (t) => {
+test('built World Core daemon serves authenticated state and shuts down via parent IPC',
+  { timeout: 20000 }, (t) => checkShutdown(t, 'ipc'));
+if (process.platform !== 'win32') {
+  test('built World Core daemon shuts down on SIGTERM', { timeout: 20000 }, (t) => checkShutdown(t, 'signal'));
+}
+
+async function checkShutdown(t, method) {
   if (!fs.existsSync(entry)) return t.skip('run after npm run build to exercise the emitted daemon process');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'world-core-process-'));
   const dataDir = path.join(dir, 'data');
@@ -20,12 +26,15 @@ test('built World Core daemon serves authenticated state and shuts down outside 
     cwd: path.resolve(__dirname, '..'),
     env: { ...process.env, WORLD_CORE_DATA_DIR: dataDir, WORLD_CORE_PROFILE_ROOT: profileRoot },
     detached: true,
-    stdio: 'ignore',
+    stdio: method === 'ipc' ? ['ignore', 'ignore', 'ignore', 'ipc'] : 'ignore',
     windowsHide: true
   });
-  child.unref();
+  const exited = new Promise(resolve => child.once('exit', resolve));
   t.after(async () => {
-    try { process.kill(child.pid, 'SIGTERM'); } catch { /* already stopped */ }
+    if (child.exitCode === null && child.signalCode === null) {
+      child.kill('SIGKILL');
+      await exited;
+    }
     fs.rmSync(dir, { recursive: true, force: true });
   });
 
@@ -49,13 +58,13 @@ test('built World Core daemon serves authenticated state and shuts down outside 
   assert.equal(snapshot.status, 200);
   assert.equal((await snapshot.json()).protocolVersion, 1);
 
-  process.kill(child.pid, 'SIGTERM');
-  const stoppingUntil = Date.now() + 5000;
-  while (Date.now() < stoppingUntil && fs.existsSync(runtimeFile)) await new Promise((resolve) => setTimeout(resolve, 50));
+  if (method === 'ipc') child.send('world-core:shutdown');
+  else child.kill('SIGTERM');
+  assert.equal(await exited, 0, 'daemon must exit cleanly');
   assert.equal(fs.existsSync(runtimeFile), false);
   assert.equal(fs.existsSync(leasePath), false, 'orderly daemon shutdown releases its lease');
   assert.equal(process.versions.electron, undefined);
-});
+}
 
 test('built daemon refuses an Electron-owned profile before creating a Hive', { timeout: 10000 }, async (t) => {
   if (!fs.existsSync(entry)) return t.skip('run after npm run build to exercise the emitted daemon process');
