@@ -10,13 +10,15 @@ const { WorldCoreProcessManager } = loadTs('src/main/worldCoreProcessManager.ts'
 
 test('Electron starts a detached Node daemon, waits for authenticated readiness, and never passes credentials in argv', async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'world-core-manager-'));
+  const workspaceRoot = path.resolve(dir, 'sample workspace');
+  const profileRoot = path.join(workspaceRoot, '.munder', 'worlds', 'office');
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const manager = new WorldCoreProcessManager({
     executable: '/app/electron',
     entry: '/app/out/main/worldCoreDaemon.js',
     userDataPath: dir,
-    workspaceRoot: '/workspace',
-    profileRoot: '/workspace/.munder/worlds/office/hive',
+    workspaceRoot,
+    profileRoot,
     worldId: 'office',
     spawnDetached: (executable, args, options) => {
       assert.equal(executable, '/app/electron');
@@ -24,9 +26,18 @@ test('Electron starts a detached Node daemon, waits for authenticated readiness,
       assert.equal(options.detached, true);
       assert.deepEqual(options.stdio, 'ignore');
       assert.equal(options.env.ELECTRON_RUN_AS_NODE, '1');
+      assert.equal(options.env.WORLD_CORE_WORKSPACE, workspaceRoot);
+      assert.equal(options.env.WORLD_CORE_PROFILE_ROOT, profileRoot);
+      assert.equal(options.env.WORLD_CORE_WORLD_ID, 'office');
       assert.equal(args.some((arg) => arg.includes('secret')), false);
       fs.writeFileSync(path.join(dir, 'client.token'), '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\n', { mode: 0o600 });
-      fs.writeFileSync(path.join(dir, 'runtime.json'), JSON.stringify({ protocolVersion: 1, pid: 1234, host: '127.0.0.1', port: 49876, coreId: 'office-1234', workspaceRoot: '/workspace', profileRoot: '/workspace/.munder/worlds/office/hive', worldId: 'office', tokenFile: path.join(dir, 'client.token') }));
+      fs.writeFileSync(path.join(dir, 'runtime.json'), JSON.stringify({
+        protocolVersion: 1, pid: 1234, host: '127.0.0.1', port: 49876, coreId: 'office-1234',
+        workspaceRoot: options.env.WORLD_CORE_WORKSPACE,
+        profileRoot: options.env.WORLD_CORE_PROFILE_ROOT,
+        worldId: options.env.WORLD_CORE_WORLD_ID,
+        tokenFile: path.join(dir, 'client.token')
+      }));
       return { unref() {} };
     },
     isProcessAlive: async () => true,
