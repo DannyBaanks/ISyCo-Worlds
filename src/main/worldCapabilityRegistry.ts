@@ -10,19 +10,25 @@ import { WORLD_IDS } from '../shared/worlds';
 export const WORLD_PROFILES: readonly WorldProfileDescriptor[] = [
   {
     id: 'monster-trainer', labelKey: 'worlds.monsterTrainer',
-    requiredCapabilities: ['trainer.core'], optionalCapabilities: ['trainer.mcp', 'trainer.skills', 'trainer.actions'],
+    requiredCapabilities: ['trainer.core', 'trainer.hud', 'trainer.cursor', 'trainer.voice'], optionalCapabilities: ['trainer.mcp', 'trainer.skills', 'trainer.actions'],
     sharedCapabilities: ['workspace.filesystem', 'workspace.git'], presentationId: 'monster-trainer'
   },
   {
     id: 'office', labelKey: 'worlds.office',
-    requiredCapabilities: ['office.core'], optionalCapabilities: ['munder.mcp', 'munder.skills', 'munder.actions'],
+    requiredCapabilities: ['office.core', 'office.hud', 'office.cursor', 'office.voice'], optionalCapabilities: ['munder.mcp', 'munder.skills', 'munder.actions'],
     sharedCapabilities: ['workspace.filesystem', 'workspace.git'], presentationId: 'office'
   },
 ];
 
 export const WORLD_CAPABILITIES: readonly CapabilityDescriptor[] = [
   { id: 'office.core', kind: 'action', profiles: ['office'], shared: false, requires: [], conflicts: [], required: true, activation: 'harness-restart', adapterId: 'harness.core' },
+  { id: 'office.hud', kind: 'hud', profiles: ['office'], shared: false, requires: ['office.core'], conflicts: [], required: true, activation: 'presentation-restart', adapterId: 'world-presentation.office' },
+  { id: 'office.cursor', kind: 'cursor', profiles: ['office'], shared: false, requires: ['office.core'], conflicts: [], required: true, activation: 'live', adapterId: 'cursor.parchment' },
+  { id: 'office.voice', kind: 'voice', profiles: ['office'], shared: false, requires: ['office.core'], conflicts: [], required: true, activation: 'presentation-restart', adapterId: 'realtime-voice.cedar' },
   { id: 'trainer.core', kind: 'action', profiles: ['monster-trainer'], shared: false, requires: [], conflicts: [], required: true, activation: 'harness-restart', adapterId: 'harness.core' },
+  { id: 'trainer.hud', kind: 'hud', profiles: ['monster-trainer'], shared: false, requires: ['trainer.core'], conflicts: [], required: true, activation: 'presentation-restart', adapterId: 'world-presentation.monster-trainer' },
+  { id: 'trainer.cursor', kind: 'cursor', profiles: ['monster-trainer'], shared: false, requires: ['trainer.core'], conflicts: [], required: true, activation: 'live', adapterId: 'cursor.pixel' },
+  { id: 'trainer.voice', kind: 'voice', profiles: ['monster-trainer'], shared: false, requires: ['trainer.core'], conflicts: [], required: true, activation: 'presentation-restart', adapterId: 'realtime-voice.marin' },
   { id: 'munder.mcp', kind: 'mcp', profiles: ['office'], shared: false, requires: ['office.core'], conflicts: [], required: false, activation: 'harness-restart', adapterId: 'mcp.munder' },
   { id: 'munder.skills', kind: 'skill', profiles: ['office'], shared: false, requires: [], conflicts: [], required: false, activation: 'harness-restart', adapterId: 'skills.munder' },
   { id: 'munder.actions', kind: 'action', profiles: ['office'], shared: false, requires: [], conflicts: [], required: false, activation: 'harness-restart', adapterId: 'actions.munder' },

@@ -29,6 +29,11 @@ export interface McpCatalogEntry {
    *  step namespaces the written server id (e.g. `munder-<id>`) to avoid clobbering
    *  a user's own `~/.claude` MCP server of the same name. */
   id: string;
+  /** Registry capability required before this catalog resource can be injected. */
+  capabilityId?: string;
+  /** Profile-local ownership for bundled servers available to several worlds.
+   *  The launch spec and global tier consent stay shared; activation does not. */
+  capabilityByProfile?: Record<string, string>;
   /** Human label for the consent UI. */
   label: string;
   /** One-line description for the consent UI / hire import preview. */
@@ -53,6 +58,7 @@ export const MCP_CATALOG: McpCatalogEntry[] = [
   // ─── Safe, read-only, no-secret — shipped ON ──────────────────────────────
   {
     id: 'sequential-thinking',
+    capabilityByProfile: { office: 'munder.mcp', 'monster-trainer': 'trainer.mcp' },
     label: 'Sequential Thinking',
     description: 'Structured step-by-step reasoning scratchpad. No I/O, no secrets.',
     spec: { command: 'npx', args: ['-y', '@modelcontextprotocol/server-sequential-thinking'] },
@@ -61,6 +67,7 @@ export const MCP_CATALOG: McpCatalogEntry[] = [
   },
   {
     id: 'time',
+    capabilityByProfile: { office: 'munder.mcp', 'monster-trainer': 'trainer.mcp' },
     label: 'Time',
     description: 'Current time and timezone conversions.',
     // Reference time server ships as Python. // TODO-verify transport (uvx vs an npm port)
@@ -70,6 +77,7 @@ export const MCP_CATALOG: McpCatalogEntry[] = [
   },
   {
     id: 'fetch',
+    capabilityByProfile: { office: 'munder.mcp', 'monster-trainer': 'trainer.mcp' },
     label: 'Fetch',
     description: 'Fetch a URL and return its content as markdown (read-only HTTP GET).',
     // Reference fetch server ships as Python. // TODO-verify transport (uvx vs an npm port)
@@ -79,6 +87,7 @@ export const MCP_CATALOG: McpCatalogEntry[] = [
   },
   {
     id: 'context7',
+    capabilityByProfile: { office: 'munder.mcp', 'monster-trainer': 'trainer.mcp' },
     label: 'Context7 Docs',
     description: 'Up-to-date library/framework documentation lookups.',
     spec: { command: 'npx', args: ['-y', '@upstash/context7-mcp'] },
@@ -87,6 +96,7 @@ export const MCP_CATALOG: McpCatalogEntry[] = [
   },
   {
     id: 'filesystem',
+    capabilityId: 'workspace.filesystem',
     label: 'Filesystem (cwd)',
     description: 'Read/edit files within the agent workspace only (scoped to cwd at spawn).',
     // The trailing arg is the allowed root — Workstream 3 replaces this placeholder
@@ -97,6 +107,7 @@ export const MCP_CATALOG: McpCatalogEntry[] = [
   },
   {
     id: 'git',
+    capabilityId: 'workspace.git',
     label: 'Git (cwd)',
     description: 'Inspect git status/log/diff for the workspace repo (scoped to cwd at spawn).',
     // Reference git server ships as Python; `--repository <cwd>` is set at merge time.
@@ -109,6 +120,7 @@ export const MCP_CATALOG: McpCatalogEntry[] = [
   // ─── Write / secret — shipped OFF, consent-gated ──────────────────────────
   {
     id: 'github-token',
+    capabilityByProfile: { office: 'munder.mcp', 'monster-trainer': 'trainer.mcp' },
     label: 'GitHub',
     description: 'Read/write GitHub issues, PRs, and repos. Requires a personal access token.',
     spec: {
@@ -121,6 +133,7 @@ export const MCP_CATALOG: McpCatalogEntry[] = [
   },
   {
     id: 'db',
+    capabilityByProfile: { office: 'munder.mcp', 'monster-trainer': 'trainer.mcp' },
     label: 'Database',
     description: 'Query a SQL database. Requires a connection string.',
     // TODO-verify exact server package for the user's DB engine (Postgres assumed).
@@ -134,6 +147,7 @@ export const MCP_CATALOG: McpCatalogEntry[] = [
   },
   {
     id: 'email-calendar',
+    capabilityByProfile: { office: 'munder.mcp', 'monster-trainer': 'trainer.mcp' },
     label: 'Email & Calendar',
     description: 'Read/send mail and read/write calendar events. Requires account credentials.',
     // TODO-verify provider package (Gmail/Google Calendar assumed).
@@ -143,6 +157,7 @@ export const MCP_CATALOG: McpCatalogEntry[] = [
   },
   {
     id: 'search-with-key',
+    capabilityByProfile: { office: 'munder.mcp', 'monster-trainer': 'trainer.mcp' },
     label: 'Web Search',
     description: 'Keyed web search. Requires a search-provider API key.',
     // TODO-verify provider package (Brave Search assumed).
@@ -154,6 +169,7 @@ export const MCP_CATALOG: McpCatalogEntry[] = [
   // ─── Office Bridge — local MCP boundary for ChatGPT/Codex ──────────────
   {
     id: 'office-bridge',
+    capabilityId: 'munder.mcp',
     label: 'Office Bridge',
     description:
       'Submit work to Michael, observe task lifecycle, add context, request cancellation, ' +
@@ -177,6 +193,7 @@ export const MCP_CATALOG: McpCatalogEntry[] = [
   // ─── Munder ChatGPT Link — MCP facade over a paired Munder Link office ──
   {
     id: 'munder-chatgpt-link',
+    capabilityId: 'munder.mcp',
     label: 'Munder ChatGPT Link',
     description:
       'Reach a paired Munder office from ChatGPT: verify peer identity and route, ' +

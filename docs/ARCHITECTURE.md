@@ -5,6 +5,10 @@ _This is the contributor's map. Start here before your first pull request._
 
 ## Architecture
 
+The planned process boundary for a detachable local runtime is tracked in
+[`world-core-boundary.md`](./world-core-boundary.md); the current app is still
+Electron-main-owned until its explicit daemon/client milestones are complete.
+
 Two data planes feed one renderer:
 
 ```
@@ -86,4 +90,3 @@ The aesthetic is **Animal Crossing × Earthbound × SNES menu UI** — pixel-sna
 [`DESIGN.md`](../DESIGN.md) is canonical; every component derives from its tokens. The Munder Difflin
 brand layers a **Dunder-Mifflin maroon** (`#6E1423`) and **gold** (`#F4D35E`) on top for logo and
 chrome. The 15 avatars are the cast of *The Office*, differentiated by hair/skin/shirt recipes.
-

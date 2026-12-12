@@ -370,8 +370,15 @@ export class HiveManager {
    */
   constructor(
     private getHome: () => string | null,
-    private emit?: (channel: string, payload: unknown) => boolean | void
+    private emit?: (channel: string, payload: unknown) => boolean | void,
+    private assertWriter?: () => void
   ) {}
+
+  /** Optional process lease guard. Legacy/headless instances keep current
+   * behavior; configured runtimes fail closed before touching profile data. */
+  private requireWriter(): void {
+    this.assertWriter?.();
+  }
 
   private routerTimer: NodeJS.Timeout | null = null;
   private taskStatusObservers: Array<(event: HiveTaskStatusEvent) => void> = [];
@@ -610,6 +617,7 @@ export class HiveManager {
    *  `writeTasks`: a single card mutation silently rewrote both files, so a
    *  local edit an agent had made to them was reverted with no way to tell. */
   refreshGeneratedDocs(): void {
+    this.requireWriter();
     const root = this.root();
     if (!root) return;
     writeFileSync(join(root, 'PROTOCOL.md'), PROTOCOL_MD, 'utf8');
@@ -625,6 +633,7 @@ export class HiveManager {
    *  agent, every ledger write), and it must not take a file an agent reads as
    *  the authority out from under it. */
   ensureHive(): void {
+    this.requireWriter();
     const root = this.root();
     if (!root) return;
     mkdirSync(join(root, 'agents'), { recursive: true });
@@ -737,6 +746,7 @@ export class HiveManager {
       extraWritableDirs?: string[];
     } = {}
   ): Promise<SpawnInjection> {
+    this.requireWriter();
     const root = this.root();
     if (!root) return { args: [], env: {} };
     this.ensureHive();
@@ -1011,6 +1021,7 @@ export class HiveManager {
   /** Update the durable job string (hire role) without respawning. Refreshes
    *  registry.json + identity.md so the floor editor and the hive stay aligned. */
   patchAgentRole(id: string, role: string): { ok: boolean; error?: string } {
+    this.requireWriter();
     const root = this.root();
     if (!root) return { ok: false, error: 'hive disabled' };
     const next = role.trim();
@@ -1039,6 +1050,7 @@ export class HiveManager {
    * asked. Best-effort — never throws, so a dying PTY/kill handler can't crash.
    */
   setArchived(id: string, archived: boolean): void {
+    this.requireWriter();
     const root = this.root();
     if (!root) return;
     try {
@@ -1070,6 +1082,7 @@ export class HiveManager {
    * dispatch can still land on someone the human has just claimed.
    */
   setAgentHold(id: string, hold: boolean): { ok: boolean; onHold?: boolean; error?: string } {
+    this.requireWriter();
     const root = this.root();
     if (!root) return { ok: false, error: 'hive disabled (no harnessHome)' };
     try {
@@ -1099,6 +1112,7 @@ export class HiveManager {
   }
 
   renameAgent(id: string, name: string): { ok: boolean; name?: string; error?: string } {
+    this.requireWriter();
     const root = this.root();
     if (!root) return { ok: false, error: 'hive disabled (no harnessHome)' };
 
@@ -1147,6 +1161,7 @@ export class HiveManager {
    * samples. Best-effort — never throws into a hook handler.
    */
   recordSession(agentId: string, sessionId: string): void {
+    this.requireWriter();
     const root = this.root();
     if (!root || !sessionId) return;
     try {
@@ -1412,6 +1427,7 @@ export class HiveManager {
    * surfaced exactly once (no infinite loop).
    */
   drainForStop(agentId: string): { block: boolean; reason?: string } {
+    this.requireWriter();
     const dir = this.agentDir(agentId);
     if (!existsSync(dir)) return { block: false };
     const cursorPath = join(dir, 'cursor.json');
@@ -1471,7 +1487,7 @@ export class HiveManager {
    *    dead on every Windows floor. Bake the ABSOLUTE resolved path instead: it is
    *    platform-independent, needs no expansion, and stays prompt-cache-stable.
    *  - `'…' + '/inbox/'` — string-concatenating separators told a Windows agent to
-   *    read `C:\Users\x\hive\agents\god/inbox/`. Use join() so the agent's own
+   *    read `<profile>\hive\agents\god/inbox/`. Use join() so the agent's own
    *    tooling gets a path it can pass straight to its shell.
    */
   private injectedPrompt(
@@ -1617,6 +1633,7 @@ export class HiveManager {
 
   /** Inject a message directly (used by the orchestrator / UI / tests). */
   send(partial: Partial<HiveMessage>, from = 'system'): HiveMessage {
+    this.requireWriter();
     const msg = this.normalize(partial, from);
     this.routeMessage(msg);
     this.commit(`hive: msg ${msg.from}→${msg.to} (${msg.act})`);
@@ -1811,6 +1828,7 @@ export class HiveManager {
    *  outbox delivery silently for hours while direct-inject traffic
    *  (heartbeats, scheduler) kept flowing. See docs/delivery-reliability-decision.md. */
   startRouter(intervalMs = 1500): void {
+    this.requireWriter();
     if (this.routerTimer || !this.enabled()) return;
     this.routerTimer = setInterval(() => {
       try { this.routeOnce(); } catch { /* keep the loop alive */ }
@@ -1821,6 +1839,7 @@ export class HiveManager {
   }
 
   routeOnce(): number {
+    this.requireWriter();
     const root = this.root();
     if (!root) return 0;
     const agentsDir = join(root, 'agents');
@@ -1974,6 +1993,7 @@ export class HiveManager {
    *  dropped from it (TasksKanban dismiss, the voice delete_task action) is
    *  gone. Merging protects fields, never card membership. */
   writeTasks(tasks: HiveTask[]): void {
+    this.requireWriter();
     const root = this.root();
     if (!root) return;
     this.ensureHive();
@@ -2018,6 +2038,7 @@ export class HiveManager {
    *  use this instead of re-writing a collection they read before another
    *  source (webhook, Slack, god, voice) added work. Idempotent by task id. */
   addTask(task: HiveTask): boolean {
+    this.requireWriter();
     const ledger = this.tasks() as { tasks?: HiveTask[] };
     const tasks = Array.isArray(ledger?.tasks) ? ledger.tasks : [];
     if (tasks.some((current) => current?.id === task.id)) return false;
@@ -2028,6 +2049,7 @@ export class HiveManager {
   /** Patch one card against the latest on-disk ledger, preserving unrelated
    *  cards and fields (notably webhook.tokenHash and Slack thread metadata). */
   patchTask(id: string, patch: Partial<Omit<HiveTask, 'id'>>): boolean {
+    this.requireWriter();
     const ledger = this.tasks() as { tasks?: HiveTask[] };
     const tasks = Array.isArray(ledger?.tasks) ? ledger.tasks : [];
     const index = tasks.findIndex((task) => task?.id === id);
@@ -2040,6 +2062,7 @@ export class HiveManager {
 
   /** Delete only the named card from the latest on-disk ledger. */
   deleteTask(id: string): boolean {
+    this.requireWriter();
     const ledger = this.tasks() as { tasks?: HiveTask[] };
     const tasks = Array.isArray(ledger?.tasks) ? ledger.tasks : [];
     const next = tasks.filter((task) => task?.id !== id);
@@ -2430,6 +2453,7 @@ export class HiveManager {
   /** Remove rollout directories moved under the user's standard Codex scan
    *  roots before a full hive reset removes the isolated CODEX_HOME links. */
   removeExposedCodexData(): void {
+    this.requireWriter();
     const root = this.root();
     if (!root) return;
     const agents = join(root, 'agents');
@@ -2600,6 +2624,7 @@ export class HiveManager {
   /** Write the live fleet snapshot Michael reads (`fleet.json`, gitignored).
    *  Best-effort — called from a timer, must never throw. */
   writeFleetSnapshot(snapshot: unknown): void {
+    this.requireWriter();
     const root = this.root();
     if (!root) return;
     try { writeFileSync(join(root, 'fleet.json'), JSON.stringify(snapshot, null, 2), 'utf8'); } catch { /* noop */ }
@@ -2746,6 +2771,7 @@ export class HiveManager {
     agentId: string,
     info: { exitCode?: number; signal?: number; tail?: string; command?: string }
   ): void {
+    this.requireWriter();
     const root = this.root();
     if (!root) return;
     const { exitCode, signal, tail, command } = info;
@@ -2789,6 +2815,7 @@ export class HiveManager {
 
   // — log —
   appendLog(event: Record<string, unknown>): void {
+    this.requireWriter();
     const root = this.root();
     if (!root) return;
     const line = JSON.stringify({ ts: Date.now(), ...event }) + '\n';
@@ -2812,6 +2839,7 @@ export class HiveManager {
    * next natural commit. Best-effort — never throws into the beat.
    */
   appendCostLedger(sample: AgentUsageSample): void {
+    this.requireWriter();
     const root = this.root();
     if (!root) return;
     // Fully snake_case so the row maps 1:1 onto Kevin's (#4) cost_ledger SQLite
@@ -2846,9 +2874,11 @@ export class HiveManager {
    *  This app is force-killed in ordinary use and the webhook/settings/mission
    *  handlers write on nearly every IPC call, so the window is exercised a lot. */
   private writeJson(p: string, data: unknown): void {
+    this.requireWriter();
     this.atomicWriteJson(p, data);
   }
   private atomicWriteJson(p: string, data: unknown): void {
+    this.requireWriter();
     const tmp = `${p}.tmp-${shortRand()}`;
     try {
       writeFileSync(tmp, JSON.stringify(data, null, 2), 'utf8');
@@ -2950,6 +2980,7 @@ export class HiveManager {
 
   /** Commit all hive changes. No-op if there is nothing staged. */
   commit(message: string): void {
+    this.requireWriter();
     const root = this.root();
     if (!root || !existsSync(join(root, '.git'))) return;
     this.untrackCostLedger(root);
