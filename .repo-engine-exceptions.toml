@@ -62,3 +62,60 @@ documented_local_evidence = [
   'tools/munder/panel.test.cjs:/home/x',
   'tools/munder/remote.test.cjs:/home/u',
   'tools/munder/remote.test.cjs:c:\\users\\u',]
+
+# Synthetic secret fixtures in unit tests (verified non-real test payloads).
+[[secret_fixture]]
+rule = "SECRET_002"
+path = "tools/munder/proveedor.test.cjs"
+value = "sk-test-FAKEKEY-unauthorized"
+
+[[secret_fixture]]
+rule = "SECRET_002"
+path = "tools/munder/harness-p0.test.cjs"
+value = "sk-p0-openai-SECRET-1234567890"
+
+[[secret_fixture]]
+rule = "SECRET_002"
+path = "tools/munder/harness-p0.test.cjs"
+value = "sk-p0-deepseek-SECRET-0987654321"
+
+[[secret_fixture]]
+rule = "SECRET_002"
+path = "tools/munder/harness-p0.test.cjs"
+value = "sk-revoked-openai-000000"
+
+[[secret_fixture]]
+rule = "SECRET_002"
+path = "tools/munder/harness-p0.test.cjs"
+value = "sk-revoked-deepseek-00000"
+
+[[secret_fixture]]
+rule = "SECRET_002"
+path = "test/agent-exit-record.test.cjs"
+value = "sk-ant-EXAMPLE-NOT-A-REAL-KEY-000"
+
+[[secret_fixture]]
+rule = "SECRET_001"
+path = "test/voice-messages.test.cjs"
+value = "ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+
+[[secret_fixture]]
+rule = "SECRET_001"
+path = "test/voice-messages.test.cjs"
+value = "github_pat_11ABCDEFG0aBcDeFgHiJkLmNoPqRsTuVwXyZ"
+
+[[secret_fixture]]
+rule = "SECRET_002"
+path = "test/voice-messages.test.cjs"
+value = "sk-proj-abc123DEF456ghi789JKL012mno345"
+
+[[secret_fixture]]
+rule = "SECRET_002"
+path = "test/voice-messages.test.cjs"
+value = "sk-ant-api03-AbCdEfGhIjKlMnOpQrStUvWx"
+
+[[secret_fixture]]
+rule = "SECRET_003"
+path = "test/voice-messages.test.cjs"
+value = "-----BEGIN RSA PRIVATE KEY-----"
+
