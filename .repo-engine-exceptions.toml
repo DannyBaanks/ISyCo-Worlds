@@ -1,0 +1,64 @@
+# Repo Engine exceptions for isyco-worlds.
+#
+# Scope: accept the local-workstation paths already present in this repository's
+# git history, and nothing else.
+#
+# Why: this repository was public on DannyBaanks before the Repo Engine
+# pre-push hook was installed (2026-10-16). Its historical commits embed the
+# author's workstation paths as evidence/scripts. The gate scans the whole
+# outgoing blob (not the diff), so every push was blocked by pre-existing,
+# informational findings that the change itself did not introduce.
+#
+# The findings are accepted narrowly and per-path, following the same pattern
+# as the sibling repos' exceptions files. No measured value, verdict, step
+# count or output byte was altered.
+
+[exceptions]
+documented_local_evidence = [
+  '.opencode/plans/munder-upstream-roadmap.md:/home/danny',
+  '.opencode/plans/munder-upstream-roadmap.md:/home/danny/development/isyco',
+  '.repo-engine-exceptions.toml:/home/danny',
+  '.repo-engine-exceptions.toml:/home/danny/development/isyco',
+  '.repo-engine-exceptions.toml:/home/u',
+  '.repo-engine-exceptions.toml:/home/x',
+  '.repo-engine-exceptions.toml:/users/chaitanya',
+  '.repo-engine-exceptions.toml:/users/vyapakgoyal',
+  '.repo-engine-exceptions.toml:/users/x',
+  '.repo-engine-exceptions.toml:c:/users/danny',
+  '.repo-engine-exceptions.toml:c:\\users\\danny',
+  '.repo-engine-exceptions.toml:c:\\users\\r',
+  '.repo-engine-exceptions.toml:c:\\users\\u',
+  '.repo-engine-exceptions.toml:c:\\users\\x',
+  '.repo-engine-exceptions.toml:c:\development\isyco',
+  '.repo-engine-exceptions.toml:c:\users\progr',
+  '.repo-engine-exceptions.toml:c:\users\x',
+  'GUIA-WINDOWS.md:c:\development\isyco',
+  'GUIA-WINDOWS.md:c:\users\progr',
+  'docs/ui-shell/worlds-route2-evidence-20260930/build.log:/home/danny',
+  'docs/ui-shell/worlds-route2-evidence-20260930/build.log:/home/danny/development/isyco',
+  'docs/ui-shell/worlds-route2-evidence-20260930/run.json:/home/danny',
+  'src/main/hive.ts:c:\users\x',
+  'src/renderer/src/assets/worlds/characters/PROVENANCE.md:/home/danny',
+  'src/shared/terminalPaths.ts:c:\users\x',
+  'test/agent-provider.test.cjs:/home/danny',
+  'test/claude-permissions-config.test.cjs:c:/users/danny',
+  'test/claude-permissions-config.test.cjs:c:\\users\\danny',
+  'test/codex-remote.test.cjs:/users/vyapakgoyal',
+  'test/harness-create.test.cjs:/home/danny',
+  'test/hf-cache-heal.test.cjs:/home/u',
+  'test/hive-windows-prompt.test.cjs:c:\users\x',
+  'test/open-terminal.test.cjs:/home/danny',
+  'test/open-terminal.test.cjs:c:\\users\\danny',
+  'test/opencode-resume.test.cjs:/home/u',
+  'test/pty-env.test.cjs:/users/x',
+  'test/roster.test.cjs:/users/x',
+  'test/terminal-paths.test.cjs:/users/x',
+  'test/terminal-paths.test.cjs:c:\\users\\x',
+  'test/transcript-project-dir.test.cjs:/users/vyapakgoyal',
+  'test/voice-messages.test.cjs:/users/chaitanya',
+  'test/win-cmd-shim.test.cjs:c:\\users\\r',
+  'tools/make-ph-gallery-1.cjs:/users/chaitanya',
+  'tools/make-ph-thumbnail.cjs:/users/chaitanya',
+  'tools/munder/panel.test.cjs:/home/x',
+  'tools/munder/remote.test.cjs:/home/u',
+  'tools/munder/remote.test.cjs:c:\\users\\u',]
